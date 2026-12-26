@@ -18,7 +18,7 @@
   - **Glowing Inputs, Bars & Lists**: Text fields, spinboxes, dropdowns, and Scratchpad/Console editors glow violet on hover and electric cyan while focused; tabs, iridescent sliders, progress bars, scrollbars, splitter handles, and active list rows all illuminate with animated gradients.
   - **Radial Ring Halo & Tab Shimmer**: The countdown ring glows with a multi-stop neon gradient and specular leading tip orb, and switching tabs plays a smooth ~150ms glass shimmer fade (`TabTransitionOverlay`).
   - **Animated Neon Glass Tooltips**: Hovering over buttons, reminder/activity list items, tabs, or controls reveals a translucent Cyber-Aurora tooltip card with crisp specular text, role-matched neon outer glow, iridescent border, glowing left accent bar, subtle light shimmer sweep, and smooth fade/glide-in & fade-out transitions.
-- **Header Bar**: Displays the application title, keyboard shortcut hint (`Ctrl+F8 | Keys 1-7`), the **`🔔 Normal` / `🤫 Meeting` Mode button** (left-click to toggle, right-click for timed mutes, `Ctrl+Shift+M`), the **App Window Opacity Slider (`🔆 45%–100%`, default `90%`)** immediately on the left of the **`📌 HUD`** button, and the **`📌 HUD`** toggle button.
+- **Unified Frameless Title / Header Bar**: Replaces the native Windows title bar in standalone mode with a single draggable glass header (`⏰ TimeSpace`, `Ctrl+F8 | 1-7 | F1`, a protected `≥ 60px` drag zone, **`🔔 Normal` / `🤫 Meeting`**, **`🔆` Window Opacity Slider (`45%–100%`, default `90%`)**, **`📌 HUD`**, and compact **`➖`** Minimize / **`⬜`/`❐`** Maximize-Restore / **`❌`** Close-to-Tray buttons). Double-click the blank header/title area to maximize or restore (taskbar-safe), and drag any `6px` outer edge or corner to resize. (In embedded F7Hub mode, the window control buttons stay hidden.)
 - **Left — ⭕ Radial Circular Progress Ring** *(visible above tabs bar on Tabs 1, 2, 3, and 6)*:
   - Smoothly depletes clockwise for your active timer (or nearest upcoming Rendez-vous when no timer is active).
   - **Urgency Colors**: Neon Violet ➔ Cyan ➔ Emerald (`>25%` remaining) ➔ Gold/Amber (`<25%`) ➔ Rose/Crimson (`<10%`) with glowing leading tip orb and inline `⏸ PAUSED` / `🔁 Repeat` badges.
@@ -75,6 +75,22 @@
   - **`⏰`** *(or Right-Click ➔ `⏰ Schedule Highlighted / Line as Timer or RDV...`)*: Instantly schedule the highlighted text (or current line) as a **`15m`**, **`30m`**, **`1h`**, or **`2h`** timer, auto-parse natural-language expressions (`Call John in 20m`, `RDV tomorrow at 14:00`), or send the text directly to Tab 1 (`1. Timers ⏳`) or Tab 2 (`2. RDV 📅`). Any URL inside the selection is automatically extracted into the reminder's clickable **`🔗`** attachment field!
   - **`💾`** (`Ctrl+S`): 1-click export of the Scratchpad pane's notes directly to `C:\Temp\TimeSpace_Scratchpad_<name>_<timestamp>.md`.
   - **`📋`** (Copy) & **`🧹`** (Clear), plus real-time detectable & clickable web links (`https://`, `http://`, `www.`).
+- **Right-Click Local Ollama Actions (`🤖 Ollama (qwen3.5:4b)`)**:
+  - Available in all three Scratchpads alongside standard editing commands (`Undo`, `Cut`, `Copy`, `Paste`, `Select All`) and **`⏰ Schedule Highlighted / Line as Timer or RDV...`**. Runs locally against `http://127.0.0.1:11434` (`/api/chat`) in the background without blocking timers or stealing focus.
+  - **With Highlighted Text**:
+    - **Fix Grammar & Clarity** *(replaces selection)* — fixes spelling/grammar while keeping timestamps, Client/Ticket `#` tags, URLs, and language (`en-CA` / `fr-CA`).
+    - **Translate (EN / FR-CA)** *(preview)* — auto-detects English vs. Canadian French and translates naturally into the other language.
+    - **Summarize to Bullets** *(inserts below)* — condenses selection into 3–5 concise `- ` bullets.
+    - **Extract Timer / RDV Reminder** *(preview)* — extracts title, Ref/Ticket, date/time, and note lines for manual entry in Hero Deck / RDV (flags missing schedules instead of inventing them).
+    - **Polish for Client / Follow-Up** *(preview)* — rewrites rough notes into a polite, jargon-free client update.
+    - **Redact Sensitive Info** *(replaces selection)* — replaces emails, phones, personal names, IPs, passwords, and tokens with `[REDACTED_*]` placeholders.
+  - **Without Highlighted Text**:
+    - **Summarize Timestamped Scratchpad** *(preview)* — chronological recap preserving `[HH:MM]` timestamps, ticket tags, outcomes, and blockers (up to 24,000 chars).
+    - **Extract Action Items & Follow-Ups** *(preview)* — `- [ ] ` checklist items or `None found.`.
+    - **Draft Time-Log / Ticket Summary** *(preview)* — copy-ready chronological timesheet/ticket recap.
+    - **Clean & Paste Clipboard** *(shown when clipboard has text; inserts at cursor)* — strips email signatures, broken wraps, and noise.
+    - **Triage Clipboard Screenshot** *(shown when clipboard holds an image; preview)* — offline PNG diagnosis of errors or dialogs.
+  - **Safety & Undo**: Direct edits (`replace`, `insert_below`, `insert_at_cursor`) revert in a single **`Ctrl+Z`**. If the text changes mid-flight (for example via `Ctrl+T` timestamp insertion), the result opens safely in **`OllamaPreviewDialog`** for review instead of overwriting notes. When Ollama is offline, a non-blocking status message appears in the pane's status label (hover for full error text).
 
 ### Tab 5 — `5. Go ⏱️` (Cross-Platform Diagnostics & Remediation)
 - Non-blocking diagnostic and OS remediation console powered by `PySide6.QtCore.QProcess` so active timers and Rendez-vous alerts keep ticking without interruption.

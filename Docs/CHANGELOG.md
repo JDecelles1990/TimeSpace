@@ -5,6 +5,37 @@
 
 ---
 
+## [v3.27.0] — Sandboxed Screenshot Capture Script & README Visual Showcase (2026-12-26)
+- **Screenshot Capture Tool (`scripts/capture_screenshots.py`)**:
+  - Added a standalone real-desktop capture script (excluded from `build.ps1` / `TimeSpace.spec`) that redirects `TIMESPACE_DATA_DIR` to a disposable `tempfile.TemporaryDirectory()` before importing `src.*`, disables chimes/toasts/startup registry writes, seeds fictional `Contoso MSP` / `Fabrikam` / `Northwind` demo records via typed dataclasses (`AppConfig`, `ScheduledItem`, `HistoryEntry`, `ScratchpadState`), captures 5 uniform `920×740` PNGs into `Docs/screenshots/` (`hero.png`, `rdv_calendar.png`, `scratchpad.png`, `history_audit.png`, `mini_hud_and_settings.png`), enforces a 25s failsafe teardown, and validates file size (`>10 KB`) and pixel variance.
+- **GitHub Visual Showcase (`README.md`, `Docs/COMPONENT_MAP.md`)**:
+  - Embedded centered `Docs/screenshots/hero.png` below the badges and added a 2-column HTML `<table>` showcasing all secondary views with GitHub Dark/Light-friendly captions and relative `Docs/screenshots/...` paths (matching the repo's canonical `Docs/` directory casing).
+
+---
+
+## [v3.26.0] — Unified Frameless Windows 11 Title Bar & Dual-Mode Chrome Guard (2026-12-26)
+- **Frameless Unified Top Header Bar (`src/gui.py`, `src/config.py`, `src/__init__.py`)**:
+  - Added `FramelessHeaderBar(QFrame)` replacing the native Windows title bar in standalone `MainApp` (`Qt.FramelessWindowHint | Qt.Window`, zero `QMenuBar`) with a protected expanding drag spacer (`minWidth=60px`), mouse-transparent brand/shortcut labels (`WA_TransparentForMouseEvents`), native `startSystemMove()` Aero Snap dragging, double-click maximize/restore, and compact `30×26px` emoji window controls (`➖`, `⬜`/`❐`, `❌` routing to `MainApp.close()` minimize-to-tray).
+  - Added `QFrame#framelessHeaderBar`, `QFrame#headerWinSep`, `QPushButton#winCtrlBtn`, and crimson-hover `QPushButton#winCloseBtn` styles in `DARK_QSS` plus `ButtonGlowFilter` halo parity.
+  - Added `6px` outer-edge frameless resizing (`windowHandle().startSystemResize(edges)`), taskbar-safe `screen().availableGeometry()` clamping/maximization, and responsive shortcut-hint hiding below `615px` width.
+  - Preserved strict dual-mode F7Hub compatibility via `TimerRendezVousWidget(..., standalone_chrome=False)` (default hides the 3 window buttons and disables dragging).
+- **Offscreen Verification (`tests/test_frameless_window.py`)**:
+  - Added `pytest` coverage verifying standalone frameless flags, zero `QMenuBar`, drag-spacer ordering & sizing, embedded F7Hub chrome hiding, maximize/restore bounds, double-click toggle, close-to-tray routing, edge/corner hit testing, and live `60%–100%` opacity updates.
+
+---
+
+## [v3.25.0] — Local Ollama Right-Click Actions for Scratchpads (2026-12-20)
+- **Pure-Python Native Ollama Service (`src/ollama_service.py`)**:
+  - Added stdlib-only `OllamaClient` targeting native `http://127.0.0.1:11434` (`/api/chat` and `/api/tags`) with `model="qwen3.5:4b"`, `think=False`, `stream=False`, fixed `num_ctx=16384`, injectable transport for offline testing, `OllamaClientError` wrapping, Qt `\u2029` paragraph-separator normalization, and `24,000`-char document truncation.
+  - Added declarative frozen `OllamaActionSpec` registry with 6 selection actions (`fix_grammar`, `translate_en_fr_ca`, `summarize_bullets`, `extract_reminder`, `polish_client_update`, `redact_sensitive`) and 5 no-selection actions (`summarize_scratchpad`, `extract_action_items`, `draft_timelog_summary`, `clean_paste_clipboard`, `triage_clipboard_image`).
+- **Dark-Mode Preview Dialog, `QThread` Worker & Controller (`src/ollama_ui.py`, `src/gui.py`, `src/__init__.py`)**:
+  - Added `OllamaPreviewDialog` styled with `COLORS` / `DARK_QSS`, `OllamaActionWorker(QThread)` with monotonic `request_id` stale-completion filtering, and `OllamaContextMenuController` attached to all three `RichScratchpadPane` instances (`upper_scratchpad_pane`, `lower_scratchpad_pane`, `go_scratchpad_pane`) via `CustomContextMenu`.
+  - Preserves standard editing commands, `Ctrl+T` timestamp insertion, and `⏰ Schedule Highlighted / Line as Timer or RDV...`; wraps `replace`, `insert_below`, and `insert_at_cursor` in single `beginEditBlock()` / `endEditBlock()` undo steps; routes mid-flight stale selections or read-only editors to `OllamaPreviewDialog` without corrupting text; emits non-blocking offline status feedback into `lbl_status`; and cleans up workers on widget `closeEvent` and `MainApp.quit_app()`.
+- **Offline Test Suite (`tests/test_ollama_context_menu.py`)**:
+  - Added mocked `pytest` coverage (`QT_QPA_PLATFORM=offscreen`, isolated `tmp_path` storage) verifying submenu switching, native `/api/chat` payload contract, clipboard PNG base64 encoding, single-`Ctrl+Z` undo, stale-selection preview fallback, offline error handling, and standalone `TimerRendezVousWidget` integration.
+
+---
+
 ## [v3.24.0] — Standalone Windows Release Packaging, Bundled Go CLI & CI Workflow (2026-11-24)
 - **Frozen-Safe Asset & Writable Data Resolution (`src/paths.py`, `run.py`, `src/storage.py`, `src/startup.py`, `src/config.py`, `src/__init__.py`)**:
   - Added `src/paths.py` (`is_frozen`, `get_bundle_root`, `get_app_dir`, `get_resource_path`, `get_go_binary_path`, `get_data_dir`, `get_reports_dir`) separating read-only PyInstaller bundle assets (`sys._MEIPASS`) from writable user state (`%APPDATA%\TimeSpace\data` by default when frozen, `<exe_dir>\data` with `portable.flag`/existing dir, `TIMESPACE_DATA_DIR` override, and `<repo>/data` in dev mode).

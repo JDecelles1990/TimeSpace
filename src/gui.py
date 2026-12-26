@@ -7,7 +7,7 @@ import time
 import datetime
 from typing import Optional, List, Tuple, Callable
 
-from PySide6.QtCore import Qt, QTimer, Signal, QObject, QUrl, QPoint, QPointF, QRectF, QEvent, QVariantAnimation, QEasingCurve
+from PySide6.QtCore import Qt, QTimer, Signal, QObject, QUrl, QPoint, QPointF, QRect, QRectF, QEvent, QVariantAnimation, QEasingCurve
 from PySide6.QtGui import (
     QKeySequence,
     QShortcut,
@@ -96,6 +96,8 @@ from src.ahk_dialog import AHKHotstringsDialog
 from src.storage import DEFAULT_AHK_SCRIPT_FILE
 from src.meeting_detector import is_microphone_in_use, get_active_microphone_apps
 from src.neon_tooltip import NeonToolTipFilter
+from src.ollama_service import OllamaClient
+from src.ollama_ui import OllamaContextMenuController
 from src.paths import get_resource_path
 
 
@@ -131,10 +133,15 @@ class ButtonGlowFilter(QObject):
                     COLORS["glow_specular"] if active_mode == "press" else COLORS["glow_green"],
                     34.0 if active_mode == "press" else 22.0,
                 )
-            if obj == "dangerBtn":
+            if obj in ("dangerBtn", "winCloseBtn"):
                 return (
                     "#fb7185" if active_mode == "press" else COLORS["glow_magenta"],
-                    34.0 if active_mode == "press" else 22.0,
+                    28.0 if obj == "winCloseBtn" else (34.0 if active_mode == "press" else 22.0),
+                )
+            if obj == "winCtrlBtn":
+                return (
+                    COLORS["glow_specular"] if active_mode == "press" else COLORS["glow_cyan"],
+                    22.0 if active_mode == "press" else 18.0,
                 )
             if obj == "primaryBtn":
                 return (
@@ -384,13 +391,17 @@ class ScratchpadEditor(QTextEdit):
         self.setTabChangesFocus(True)
         self._url_highlighter = ScratchpadUrlHighlighter(self.document())
 
-    def contextMenuEvent(self, event) -> None:
+    def build_base_context_menu(self) -> QMenu:
+        """Build the standard Qt context menu extended with TimeSpace's Schedule action."""
         menu = self.createStandardContextMenu()
         menu.setStyleSheet(DARK_QSS)
         menu.addSeparator()
         act_sched = menu.addAction("⏰ Schedule Highlighted / Line as Timer or RDV...")
         act_sched.triggered.connect(lambda: self.scheduleContextRequested.emit())
-        menu.exec(event.globalPos())
+        return menu
+
+    def contextMenuEvent(self, event) -> None:
+        self.build_base_context_menu().exec(event.globalPos())
 
     def _url_at_pos(self, pos: QPoint) -> str:
         cursor = self.cursorForPosition(pos)
@@ -436,6 +447,7 @@ class RichScratchpadPane(QWidget):
         placeholder: str = "",
         initial_text: str = "",
         initial_html: str = "",
+        ollama_client: Optional[OllamaClient] = None,
         parent: Optional[QWidget] = None,
     ):
         super().__init__(parent)
@@ -590,6 +602,31 @@ class RichScratchpadPane(QWidget):
         shortcut_save = QShortcut(QKeySequence("Ctrl+S"), self.editor)
         shortcut_save.setContext(Qt.ShortcutContext.WidgetShortcut)
         shortcut_save.activated.connect(lambda: self.export_notes())
+
+        self.ollama_controller = OllamaContextMenuController(
+            editor=self.editor,
+            client=ollama_client,
+            status_callback=self._on_ollama_status,
+            menu_builder=self.editor.build_base_context_menu,
+            parent=self,
+        )
+
+    def _on_ollama_status(self, message: str, level: str) -> None:
+        color_map = {
+            "info": COLORS["accent_link"],
+            "success": COLORS["accent_success"],
+            "warning": COLORS["accent_warning"],
+            "error": COLORS["accent_danger"],
+        }
+        color = color_map.get(level, COLORS["text_muted"])
+        display = message if len(message) <= 38 else f"{message[:35]}..."
+        self.lbl_status.setText(display)
+        self.lbl_status.setToolTip(message)
+        self.lbl_status.setStyleSheet(f"color: {color}; font-size: 10px;")
+
+    def shutdown_ollama(self) -> None:
+        if hasattr(self, "ollama_controller") and self.ollama_controller is not None:
+            self.ollama_controller.shutdown()
 
     def toggle_find_bar(self) -> None:
         if self.find_bar.isVisible():
@@ -805,17 +842,98 @@ class SchedulerBridge(QObject):
     toggleMeetingModeRequested = Signal()
 
 
+class FramelessHeaderBar(QFrame):
+    """Unified glass top header bar supporting native Windows 11 system drag and double-click maximize."""
+
+    doubleClicked = Signal()
+
+    def __init__(self, drag_enabled: bool = False, parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        self.setObjectName("framelessHeaderBar")
+        self._drag_enabled: bool = bool(drag_enabled)
+        self._fallback_drag_offset: Optional[QPoint] = None
+
+    def set_drag_enabled(self, enabled: bool) -> None:
+        self._drag_enabled = bool(enabled)
+        if not self._drag_enabled:
+            self._fallback_drag_offset = None
+
+    def is_drag_enabled(self) -> bool:
+        return self._drag_enabled
+
+    def _is_drag_surface(self, pos: QPoint) -> bool:
+        child = self.childAt(pos)
+        while child is not None and child is not self:
+            if not child.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents):
+                return False
+            child = child.parentWidget()
+        return True
+
+    def mousePressEvent(self, event) -> None:
+        if (
+            self._drag_enabled
+            and event.button() == Qt.MouseButton.LeftButton
+            and self._is_drag_surface(event.position().toPoint())
+        ):
+            win = self.window()
+            if win is not None:
+                handle = win.windowHandle()
+                if handle is not None and handle.startSystemMove():
+                    event.accept()
+                    return
+                self._fallback_drag_offset = event.globalPosition().toPoint() - win.frameGeometry().topLeft()
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._fallback_drag_offset is not None:
+            win = self.window()
+            if win is not None and (event.buttons() & Qt.MouseButton.LeftButton):
+                win.move(event.globalPosition().toPoint() - self._fallback_drag_offset)
+                event.accept()
+                return
+            self._fallback_drag_offset = None
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self._fallback_drag_offset is not None and event.button() == Qt.MouseButton.LeftButton:
+            self._fallback_drag_offset = None
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event) -> None:
+        if (
+            self._drag_enabled
+            and event.button() == Qt.MouseButton.LeftButton
+            and self._is_drag_surface(event.position().toPoint())
+        ):
+            self.doubleClicked.emit()
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+
 class TimerRendezVousWidget(QWidget):
     """
     Self-contained PySide6 Module Widget (`TimeSpaceWidget`).
     Can be embedded directly inside F7Hub's QMainWindow/QStackedWidget or hosted by standalone MainApp.
     """
 
-    def __init__(self, parent: Optional[QWidget] = None):
+    minimizeRequested = Signal()
+    maximizeRestoreRequested = Signal()
+    closeWindowRequested = Signal()
+
+    def __init__(self, parent: Optional[QWidget] = None, standalone_chrome: bool = False):
         super().__init__(parent)
+        self._standalone_chrome: bool = bool(standalone_chrome)
         self.setStyleSheet(DARK_QSS)
         self.setMinimumWidth(0)
         self._init_aurora_backdrop()
+
+        # Shared Local Ollama Client (lazy, zero network calls until user invokes an action)
+        self._ollama_client = OllamaClient()
 
         # Load Unified Typed State
         self.app_config: AppConfig = Storage.load_config()
@@ -1036,8 +1154,16 @@ class TimerRendezVousWidget(QWidget):
         self.stop_aurora_backdrop()
         super().hideEvent(event)
 
+    def shutdown_ollama(self) -> None:
+        """Cancel pending Ollama requests and wait briefly for background workers."""
+        for attr in ("upper_scratchpad_pane", "lower_scratchpad_pane", "go_scratchpad_pane"):
+            pane = getattr(self, attr, None)
+            if pane is not None and hasattr(pane, "shutdown_ollama"):
+                pane.shutdown_ollama()
+
     def closeEvent(self, event) -> None:
         self.stop_aurora_backdrop()
+        self.shutdown_ollama()
         super().closeEvent(event)
 
     def paintEvent(self, _event) -> None:
@@ -1173,24 +1299,45 @@ class TimerRendezVousWidget(QWidget):
         self._build_active_queue(self.root_layout)
         self._on_main_tab_changed(self.main_tabs.currentIndex())
 
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self._standalone_chrome and hasattr(self, "lbl_shortcut_hint"):
+            self.lbl_shortcut_hint.setVisible(self.width() >= 615)
+
+    def sync_maximize_icon(self, is_maximized: bool) -> None:
+        """Keep the frameless maximize/restore glyph and tooltip aligned with window state."""
+        if hasattr(self, "btn_win_max"):
+            self.btn_win_max.setText("❐" if is_maximized else "⬜")
+            self.btn_win_max.setToolTip("Restore" if is_maximized else "Maximize")
+
     def _build_header(self, parent_layout: QVBoxLayout) -> None:
-        hdr = QHBoxLayout()
+        self.header_bar = FramelessHeaderBar(drag_enabled=self._standalone_chrome, parent=self)
+        self.header_bar.doubleClicked.connect(self.maximizeRestoreRequested.emit)
+        hdr = QHBoxLayout(self.header_bar)
         hdr.setContentsMargins(2, 0, 2, 0)
-        hdr.setSpacing(6)
+        hdr.setSpacing(4)
 
-        title_lbl = QLabel(f"⏰ {APP_TITLE}")
-        title_lbl.setStyleSheet(f"font-size: 16px; font-weight: bold; color: {COLORS['text']};")
-        hdr.addWidget(title_lbl)
+        self.lbl_brand_title = QLabel(f"⏰ {APP_TITLE}")
+        self.lbl_brand_title.setStyleSheet(f"font-size: 16px; font-weight: bold; color: {COLORS['text']};")
+        self.lbl_brand_title.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        hdr.addWidget(self.lbl_brand_title)
 
-        sub_lbl = QLabel("Ctrl+F8 | 1-7 | F1")
-        sub_lbl.setStyleSheet(f"font-size: 10px; color: {COLORS['text_muted']};")
-        sub_lbl.setToolTip(
+        self.lbl_shortcut_hint = QLabel("Ctrl+F8 | 1-7 | F1")
+        self.lbl_shortcut_hint.setStyleSheet(f"font-size: 10px; color: {COLORS['text_muted']};")
+        self.lbl_shortcut_hint.setToolTip(
             "Tab/Shift+Tab: Navigate controls • Ctrl+PgUp/PgDn: Switch tabs • "
             "Ctrl+K: Natural bar • Ctrl+Q: Queue • F1: All Shortcuts"
         )
-        hdr.addWidget(sub_lbl)
+        self.lbl_shortcut_hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        hdr.addWidget(self.lbl_shortcut_hint)
 
-        hdr.addStretch()
+        # Protected expanding drag zone ensuring reliable grab room even on narrow windows
+        self.header_drag_spacer = QWidget(self.header_bar)
+        self.header_drag_spacer.setObjectName("headerDragSpacer")
+        self.header_drag_spacer.setMinimumWidth(60)
+        self.header_drag_spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.header_drag_spacer.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        hdr.addWidget(self.header_drag_spacer, 1)
 
         # Meeting Mode Button (Left-click toggle, Right-click timed presets)
         self.btn_meeting_mode = QPushButton("🔔 Normal")
@@ -1210,7 +1357,7 @@ class TimerRendezVousWidget(QWidget):
         self.slider_header_opacity = QSlider(Qt.Orientation.Horizontal)
         self.slider_header_opacity.setRange(45, 100)
         self.slider_header_opacity.setValue(self.app_config.app_opacity)
-        self.slider_header_opacity.setFixedWidth(80)
+        self.slider_header_opacity.setFixedWidth(62)
         self.slider_header_opacity.setToolTip("Adjust TimeSpace window transparency (min 45%, max 100%, default 90%)")
         self.slider_header_opacity.valueChanged.connect(self._on_app_opacity_changed)
         hdr.addWidget(self.slider_header_opacity)
@@ -1223,7 +1370,45 @@ class TimerRendezVousWidget(QWidget):
         self.btn_hud_toggle.clicked.connect(self._toggle_hud)
         hdr.addWidget(self.btn_hud_toggle)
 
-        parent_layout.addLayout(hdr)
+        # Standalone frameless window controls (hidden when embedded in F7Hub)
+        self.window_controls_container = QWidget(self.header_bar)
+        wc_layout = QHBoxLayout(self.window_controls_container)
+        wc_layout.setContentsMargins(2, 0, 0, 0)
+        wc_layout.setSpacing(3)
+
+        self.header_win_separator = QFrame(self.window_controls_container)
+        self.header_win_separator.setObjectName("headerWinSep")
+        self.header_win_separator.setFixedSize(1, 18)
+        wc_layout.addWidget(self.header_win_separator)
+
+        self.btn_win_min = QPushButton("➖")
+        self.btn_win_min.setObjectName("winCtrlBtn")
+        self.btn_win_min.setFixedSize(30, 26)
+        self.btn_win_min.setToolTip("Minimize")
+        self.btn_win_min.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_win_min.clicked.connect(self.minimizeRequested.emit)
+        wc_layout.addWidget(self.btn_win_min)
+
+        self.btn_win_max = QPushButton("⬜")
+        self.btn_win_max.setObjectName("winCtrlBtn")
+        self.btn_win_max.setFixedSize(30, 26)
+        self.btn_win_max.setToolTip("Maximize")
+        self.btn_win_max.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_win_max.clicked.connect(self.maximizeRestoreRequested.emit)
+        wc_layout.addWidget(self.btn_win_max)
+
+        self.btn_win_close = QPushButton("❌")
+        self.btn_win_close.setObjectName("winCloseBtn")
+        self.btn_win_close.setFixedSize(30, 26)
+        self.btn_win_close.setToolTip("Close to System Tray")
+        self.btn_win_close.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_win_close.clicked.connect(self.closeWindowRequested.emit)
+        wc_layout.addWidget(self.btn_win_close)
+
+        self.window_controls_container.setVisible(self._standalone_chrome)
+        hdr.addWidget(self.window_controls_container)
+
+        parent_layout.addWidget(self.header_bar)
 
     def _build_hero_deck(self, parent_layout: QVBoxLayout) -> None:
         self.top_deck_stack = QStackedWidget(self)
@@ -2117,6 +2302,7 @@ class TimerRendezVousWidget(QWidget):
             placeholder="Upper Scratchpad: Pin priority notes, commands, client numbers, or clickable URLs...",
             initial_text=self.scratchpad_state.upper_content,
             initial_html=self.scratchpad_state.upper_html,
+            ollama_client=self._ollama_client,
             parent=self.scratchpad_top_frame,
         )
         self.upper_scratchpad_pane.editor.setMinimumHeight(40)
@@ -2130,6 +2316,7 @@ class TimerRendezVousWidget(QWidget):
             placeholder="Lower Scratchpad: Jot down time notes, ticket updates, or clickable URLs...",
             initial_text=self.scratchpad_state.content,
             initial_html=self.scratchpad_state.html,
+            ollama_client=self._ollama_client,
             parent=parent,
         )
         # Backward-compatible attribute aliases for lower scratchpad
@@ -2149,6 +2336,7 @@ class TimerRendezVousWidget(QWidget):
             placeholder="Go Scratchpad: Capture diagnostic snippets, endpoints, or clickable URLs (𝐁 Bold, 🎨 Color)...",
             initial_text=self.scratchpad_state.go_content,
             initial_html=self.scratchpad_state.go_html,
+            ollama_client=self._ollama_client,
             parent=self.tab_go,
         )
         self.go_scratchpad_text = self.go_scratchpad_pane.editor
@@ -3915,12 +4103,21 @@ class TimerRendezVousWidget(QWidget):
 
 
 class MainApp(QMainWindow):
-    """Standalone PySide6 application shell wrapping TimerRendezVousWidget with System Tray & Global Hotkey."""
+    """Standalone frameless PySide6 shell wrapping TimerRendezVousWidget with System Tray & Global Hotkey."""
+
+    _RESIZE_MARGIN = 6
 
     def __init__(self, start_minimized: bool = False):
         self._qt_app = QApplication.instance() or QApplication(sys.argv)
         super().__init__()
         self.setWindowTitle(f"{APP_TITLE} ⏰")
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setMouseTracking(True)
+        self._is_custom_maximized: bool = False
+        self._normal_geometry: Optional[QRect] = None
+        self._resize_cursor_active: bool = False
+
         icon_path = get_resource_path("assets", "timespace.ico")
         if icon_path.exists():
             app_icon = QIcon(str(icon_path))
@@ -3933,8 +4130,16 @@ class MainApp(QMainWindow):
         )
         self.setStyleSheet(DARK_QSS)
 
-        self.module_widget = TimerRendezVousWidget(self)
+        self.module_widget = TimerRendezVousWidget(self, standalone_chrome=True)
         self.setCentralWidget(self.module_widget)
+        self.module_widget.installEventFilter(self)
+
+        # Wire frameless title-bar window controls
+        self.module_widget.minimizeRequested.connect(self.showMinimized)
+        self.module_widget.maximizeRestoreRequested.connect(self.toggle_maximize_restore)
+        self.module_widget.closeWindowRequested.connect(self.close)
+
+        self.clamp_to_available_screen()
 
         # Apply persisted window opacity (min=45%, max=100%, default=90%)
         self.setWindowOpacity(max(0.45, min(1.0, self.module_widget.app_config.app_opacity / 100.0)))
@@ -3966,6 +4171,143 @@ class MainApp(QMainWindow):
             self.showNormal()
             self.raise_()
             self.activateWindow()
+
+    def _target_screen(self):
+        return (
+            self.screen()
+            or QGuiApplication.screenAt(self.frameGeometry().center())
+            or QGuiApplication.primaryScreen()
+        )
+
+    def is_window_maximized(self) -> bool:
+        """Return True when maximized either via custom taskbar-safe toggle or OS Aero Snap."""
+        return bool(self._is_custom_maximized or self.isMaximized())
+
+    def clamp_to_available_screen(self) -> None:
+        """Keep window geometry inside the active monitor's availableGeometry() (never over taskbar)."""
+        screen = self._target_screen()
+        if screen is None:
+            return
+        avail = screen.availableGeometry()
+        geo = self.geometry()
+        w = min(geo.width(), avail.width())
+        h = min(geo.height(), avail.height())
+        x = max(avail.left(), min(geo.left(), avail.right() - w + 1))
+        y = max(avail.top(), min(geo.top(), avail.bottom() - h + 1))
+        if (x, y, w, h) != (geo.x(), geo.y(), geo.width(), geo.height()):
+            self.setGeometry(x, y, w, h)
+
+    def toggle_maximize_restore(self) -> None:
+        """Toggle frameless maximize/restore strictly bounded to screen.availableGeometry()."""
+        if self.is_window_maximized():
+            self._is_custom_maximized = False
+            if self.isMaximized():
+                self.showNormal()
+            if self._normal_geometry is not None and self._normal_geometry.isValid():
+                self.setGeometry(self._normal_geometry)
+            self.clamp_to_available_screen()
+            self.module_widget.sync_maximize_icon(False)
+            return
+
+        self._normal_geometry = QRect(self.geometry())
+        screen = self._target_screen()
+        self._is_custom_maximized = True
+        if screen is not None:
+            self.setGeometry(screen.availableGeometry())
+        else:
+            self.showMaximized()
+        self.module_widget.sync_maximize_icon(True)
+
+    def _edges_for_pos(self, pos: QPoint) -> Qt.Edge:
+        """Compute active resize edges for a MainApp-local coordinate within _RESIZE_MARGIN."""
+        if self.is_window_maximized():
+            return Qt.Edge(0)
+        rect = self.rect()
+        m = self._RESIZE_MARGIN
+        edges = Qt.Edge(0)
+        if pos.x() <= rect.left() + m:
+            edges |= Qt.Edge.LeftEdge
+        elif pos.x() >= rect.right() - m:
+            edges |= Qt.Edge.RightEdge
+        if pos.y() <= rect.top() + m:
+            edges |= Qt.Edge.TopEdge
+        elif pos.y() >= rect.bottom() - m:
+            edges |= Qt.Edge.BottomEdge
+        return edges
+
+    @staticmethod
+    def _cursor_for_edges(edges: Qt.Edge) -> Optional[Qt.CursorShape]:
+        left = bool(edges & Qt.Edge.LeftEdge)
+        right = bool(edges & Qt.Edge.RightEdge)
+        top = bool(edges & Qt.Edge.TopEdge)
+        bottom = bool(edges & Qt.Edge.BottomEdge)
+        if (left and top) or (right and bottom):
+            return Qt.CursorShape.SizeFDiagCursor
+        if (right and top) or (left and bottom):
+            return Qt.CursorShape.SizeBDiagCursor
+        if left or right:
+            return Qt.CursorShape.SizeHorCursor
+        if top or bottom:
+            return Qt.CursorShape.SizeVerCursor
+        return None
+
+    def _update_resize_cursor(self, local_pos: QPoint) -> Qt.Edge:
+        edges = self._edges_for_pos(local_pos)
+        cursor_shape = self._cursor_for_edges(edges)
+        if cursor_shape is not None:
+            self.setCursor(cursor_shape)
+            self._resize_cursor_active = True
+        elif self._resize_cursor_active:
+            self.unsetCursor()
+            self._resize_cursor_active = False
+        return edges
+
+    def _try_start_system_resize(self, local_pos: QPoint) -> bool:
+        edges = self._edges_for_pos(local_pos)
+        if edges == Qt.Edge(0):
+            return False
+        handle = self.windowHandle()
+        if handle is not None and handle.startSystemResize(edges):
+            return True
+        return False
+
+    def mouseMoveEvent(self, event) -> None:
+        self._update_resize_cursor(event.position().toPoint())
+        super().mouseMoveEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            if self._try_start_system_resize(event.position().toPoint()):
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self.module_widget:
+            et = event.type()
+            if et in (QEvent.Type.MouseMove, QEvent.Type.HoverMove):
+                global_pt = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else QCursor.pos()
+                self._update_resize_cursor(self.mapFromGlobal(global_pt))
+            elif et == QEvent.Type.MouseButtonPress and hasattr(event, "button"):
+                if event.button() == Qt.MouseButton.LeftButton:
+                    global_pt = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else QCursor.pos()
+                    if self._try_start_system_resize(self.mapFromGlobal(global_pt)):
+                        return True
+        return super().eventFilter(watched, event)
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.WindowStateChange:
+            if self.isMaximized():
+                self._is_custom_maximized = True
+                screen = self._target_screen()
+                if screen is not None:
+                    self.setGeometry(screen.availableGeometry())
+                if hasattr(self, "module_widget"):
+                    self.module_widget.sync_maximize_icon(True)
+            elif not self.isMinimized() and not self._is_custom_maximized:
+                if hasattr(self, "module_widget"):
+                    self.module_widget.sync_maximize_icon(False)
+        super().changeEvent(event)
 
     def _update_tray_tooltip(self) -> None:
         nearest = self.module_widget.scheduler.get_nearest_item()
@@ -4008,7 +4350,15 @@ class MainApp(QMainWindow):
     def toggle_visibility(self) -> None:
         """Minimize OR restore the GUI window when Ctrl+F8 (or tray toggle) is pressed."""
         if self.isMinimized() or not self.isVisible():
-            self.showNormal()
+            if self._is_custom_maximized:
+                screen = self._target_screen()
+                self.showNormal()
+                if screen is not None:
+                    self.setGeometry(screen.availableGeometry())
+                self.module_widget.sync_maximize_icon(True)
+            else:
+                self.showNormal()
+                self.clamp_to_available_screen()
             self.raise_()
             self.activateWindow()
         else:
@@ -4018,8 +4368,12 @@ class MainApp(QMainWindow):
     def quit_app(self) -> None:
         self.module_widget._save_scratchpad_now()
         self.module_widget._save_hud_pos()
+        if hasattr(self, "module_widget") and self.module_widget is not None:
+            self.module_widget.removeEventFilter(self)
         if hasattr(self.module_widget, "stop_aurora_backdrop"):
             self.module_widget.stop_aurora_backdrop()
+        if hasattr(self.module_widget, "shutdown_ollama"):
+            self.module_widget.shutdown_ollama()
         Storage.save_config(self.module_widget.app_config)
         if hasattr(self, "_hotkey_listener") and self._hotkey_listener:
             self._hotkey_listener.stop()

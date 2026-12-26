@@ -42,7 +42,28 @@ from src.ahk_manager import AHKProcessManager, find_ahk_v2_exe, generate_ahk_v2_
 from src.ahk_dialog import AHKHotstringsDialog, AHKItemEditDialog
 from src.neon_tooltip import NeonToolTip, NeonToolTipFilter
 from src.mini_hud import FloatingMiniHUD, HudUpcomingPopover, HudAlarmEntry
-from src.gui import TimerRendezVousWidget, TimeSpaceWidget, MainApp
+from src.ollama_service import (
+    OLLAMA_BASE_URL,
+    OLLAMA_MODEL,
+    OLLAMA_NUM_CTX,
+    DOCUMENT_MAX_CHARS,
+    OllamaClientError,
+    OllamaActionSpec,
+    SELECTION_ACTIONS,
+    NO_SELECTION_ACTIONS,
+    ALL_OLLAMA_ACTIONS,
+    OLLAMA_ACTIONS_BY_ID,
+    OllamaClient,
+    normalize_qt_text,
+)
+from src.ollama_ui import (
+    EditorSnapshot,
+    OllamaPreviewDialog,
+    OllamaActionWorker,
+    OllamaContextMenuController,
+    qimage_to_png_base64,
+)
+from src.gui import FramelessHeaderBar, TimerRendezVousWidget, TimeSpaceWidget, MainApp
 
 __all__ = [
     "APP_TITLE",
@@ -92,6 +113,24 @@ __all__ = [
     "FloatingMiniHUD",
     "HudUpcomingPopover",
     "HudAlarmEntry",
+    "OLLAMA_BASE_URL",
+    "OLLAMA_MODEL",
+    "OLLAMA_NUM_CTX",
+    "DOCUMENT_MAX_CHARS",
+    "OllamaClientError",
+    "OllamaActionSpec",
+    "SELECTION_ACTIONS",
+    "NO_SELECTION_ACTIONS",
+    "ALL_OLLAMA_ACTIONS",
+    "OLLAMA_ACTIONS_BY_ID",
+    "OllamaClient",
+    "normalize_qt_text",
+    "EditorSnapshot",
+    "OllamaPreviewDialog",
+    "OllamaActionWorker",
+    "OllamaContextMenuController",
+    "qimage_to_png_base64",
+    "FramelessHeaderBar",
     "TimerRendezVousWidget",
     "TimeSpaceWidget",
     "MainApp",

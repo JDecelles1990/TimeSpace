@@ -7,6 +7,10 @@ A sleek, dark-mode **PySide6** desktop application and pluggable **F7Hub** modul
 ![UI](https://img.shields.io/badge/UI-PySide6%20Dark%20QSS-6366f1?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
 
+<p align="center">
+  <img src="Docs/screenshots/hero.png" alt="TimeSpace Hero Deck, Active Timers and Rendez-vous Overview" width="90%">
+</p>
+
 ---
 
 ## ✨ Highlights
@@ -21,6 +25,33 @@ A sleek, dark-mode **PySide6** desktop application and pluggable **F7Hub** modul
   5. **`5. History 📜`** — Dedicated audit log of triggered, dismissed, link-opened, and snoozed reminders with **`🔗 Open Link`** and **`📋 Copy Selected`**.
   6. **`6. Settings ⚙️`** — Built-in chime synthesizers, custom `.mp3`/`.wav` playback via Windows MCI hardware volume (`0–100%`), live-preview **Popup & HUD Opacity (`60–100%`, default `90%`)**, gradual escalation, and Windows boot auto-start.
 - **Actionable Non-Intrusive Alerts**: Compact frameless bottom-right notification cards (with dynamic vertical stacking, note preview, 1-click **`🔗 Open Link`**, and snooze), Windows Action Center toasts, sleep-drift wake detection, and a draggable always-on-top **Floating Mini HUD**.
+
+---
+
+## 🖼️ Screenshots
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="Docs/screenshots/rdv_calendar.png" alt="TimeSpace RDV Calendar, Recurrence and .ics Controls" width="100%"><br>
+      <b>RDV Calendar, Recurrence &amp; .ics Sync</b>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="Docs/screenshots/scratchpad.png" alt="TimeSpace Dual Rich-Text Scratchpads with Timestamped Notes" width="100%"><br>
+      <b>Dual Rich-Text Scratchpads &amp; Ctrl+T Timestamps</b>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="Docs/screenshots/history_audit.png" alt="TimeSpace History Audit Log with 1-Click Open Link" width="100%"><br>
+      <b>Audit History Log &amp; 1-Click Link Replay</b>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="Docs/screenshots/mini_hud_and_settings.png" alt="TimeSpace Settings and Floating Mini HUD Overlay" width="100%"><br>
+      <b>Settings &amp; Floating Mini HUD</b>
+    </td>
+  </tr>
+</table>
 
 ---
 

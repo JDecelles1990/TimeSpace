@@ -602,6 +602,70 @@ QToolTip {{
     font-family: "{FONT_FAMILY}", sans-serif;
     font-size: 11px;
 }}
+
+QFrame#framelessHeaderBar {{
+    background: transparent;
+    border: none;
+}}
+
+QFrame#headerWinSep {{
+    background-color: {COLORS["border"]};
+    border: none;
+}}
+
+QPushButton#winCtrlBtn {{
+    background-color: rgba(24, 28, 48, 130);
+    color: {COLORS["text"]};
+    border: 1px solid rgba(79, 91, 158, 120);
+    border-radius: 5px;
+    padding: 0px;
+    font-size: 12px;
+    font-weight: normal;
+}}
+
+QPushButton#winCtrlBtn:hover {{
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 {COLORS["glow_violet"]}, stop:1 {COLORS["glow_cyan"]});
+    border: 1px solid {COLORS["glow_specular"]};
+    color: #ffffff;
+}}
+
+QPushButton#winCtrlBtn:pressed {{
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 {COLORS["glow_specular"]}, stop:1 {COLORS["glow_cyan"]});
+    border: 1px solid {COLORS["glow_green"]};
+    color: #090a12;
+}}
+
+QPushButton#winCtrlBtn:focus {{
+    border: 1px solid {COLORS["glow_cyan"]};
+}}
+
+QPushButton#winCloseBtn {{
+    background-color: rgba(24, 28, 48, 130);
+    color: {COLORS["text"]};
+    border: 1px solid rgba(79, 91, 158, 120);
+    border-radius: 5px;
+    padding: 0px;
+    font-size: 12px;
+    font-weight: normal;
+}}
+
+QPushButton#winCloseBtn:hover {{
+    background-color: rgba(244, 63, 94, 210);
+    border: 1px solid #fecdd3;
+    color: #ffffff;
+}}
+
+QPushButton#winCloseBtn:pressed {{
+    background-color: {COLORS["glow_magenta"]};
+    border: 1px solid #ffffff;
+    color: #090a12;
+}}
+
+QPushButton#winCloseBtn:focus {{
+    border: 1px solid #fecdd3;
+}}
 """
 
 
